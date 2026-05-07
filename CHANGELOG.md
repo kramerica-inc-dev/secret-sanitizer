@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- Replace Gitleaks with Betterleaks
+
 ## [1.1.0] — 2026-02-18: Security Hardening, Cross-Reference & Privacy Audit
 
 ### Added
