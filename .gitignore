@@ -3,3 +3,14 @@ pii-venv/
 *.bak
 *.log
 .DS_Store
+
+# Python build artifacts
+__pycache__/
+*.pyc
+
+# Local working files (not part of the project)
+.claude/
+.claude-import-manifest.txt
+chats/
+docs/
+memory/
