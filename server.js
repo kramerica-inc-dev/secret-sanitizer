@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const http = require("http");
+const https = require("https");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const multer = require("multer");
@@ -100,20 +101,22 @@ async function extractText(filePath, ext) {
   return { text: fs.readFileSync(filePath, "utf8"), extracted: false, sourceType: "text" };
 }
 
-// === Layer 1: Gitleaks ===
+// === Layer 1: Betterleaks ===
 
-async function scanWithGitleaks(text, originalExt) {
+async function scanWithBetterleaks(text, originalExt) {
   const ext = originalExt || ".txt";
   const tmpFile = path.join(os.tmpdir(), `sanitize-${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);
   const reportFile = tmpFile + ".json";
   try {
     fs.writeFileSync(tmpFile, text);
     const findings = await new Promise((resolve, reject) => {
-      execFile("/usr/local/bin/gitleaks", [
-        "detect", "--source", tmpFile,
+      execFile("/usr/local/bin/betterleaks", [
+        "dir", tmpFile,
         "--config", "/opt/secret-sanitizer/.gitleaks.toml",
         "--report-format", "json", "--report-path", reportFile,
-        "--no-git", "--exit-code", "0"
+        "--exit-code", "0",
+        "--validation=false",
+        "--no-banner"
       ], { timeout: 30000 }, (err) => {
         if (err) return reject(err);
         try {
@@ -129,7 +132,7 @@ async function scanWithGitleaks(text, originalExt) {
         const start = text.indexOf(f.Secret);
         if (start !== -1) {
           details.push({
-            source: "gitleaks", entity_type: f.RuleID, text: f.Secret,
+            source: "betterleaks", entity_type: f.RuleID, text: f.Secret,
             start, end: start + f.Secret.length, score: 1.0,
             description: f.Description || f.RuleID
           });
@@ -227,7 +230,7 @@ async function callCrossReference(text, findings) {
 
 function mergeFindings(allFindings) {
   if (!allFindings.length) return [];
-  const prio = { gitleaks: 3, presidio: 2, deduce: 1, "cross-reference": 1 };
+  const prio = { betterleaks: 3, presidio: 2, deduce: 1, "cross-reference": 1 };
   const sorted = [...allFindings].sort((a, b) => {
     if (a.start !== b.start) return a.start - b.start;
     if (b.score !== a.score) return b.score - a.score;
@@ -255,7 +258,7 @@ function applyRedactions(text, findings) {
   let out = text;
   for (const f of sorted) {
     let tag;
-    if (f.source === "gitleaks") tag = `[REDACTED:${f.entity_type}]`;
+    if (f.source === "betterleaks") tag = `[REDACTED:${f.entity_type}]`;
     else if (f.source === "presidio") tag = `[${f.entity_type}]`;
     else tag = `[${f.entity_type.toUpperCase()}]`;
     out = out.substring(0, f.start) + tag + out.substring(f.end);
@@ -269,12 +272,12 @@ async function scanPipeline(text, depth, originalExt) {
   const allFindings = [];
   const layers = {};
 
-  // Layer 1: Gitleaks (always)
+  // Layer 1: Betterleaks (always)
   try {
-    const gl = await scanWithGitleaks(text, originalExt);
-    allFindings.push(...gl);
-    layers.gitleaks = gl.length;
-  } catch (err) { layers.gitleaks = { error: err.message }; }
+    const bl = await scanWithBetterleaks(text, originalExt);
+    allFindings.push(...bl);
+    layers.betterleaks = bl.length;
+  } catch (err) { layers.betterleaks = { error: err.message }; }
 
   // Layer 2: Presidio (standard + deep)
   if (depth === "standard" || depth === "deep") {
@@ -318,7 +321,108 @@ async function scanPipeline(text, depth, originalExt) {
   return { sanitized, findings, count: merged.length, layers, depth };
 }
 
+// === Version check (installed vs latest upstream) ===
+// Compares installed engine versions against the latest upstream releases so the
+// UI can flag outdated engines. Only PUBLIC release metadata is fetched (GitHub +
+// PyPI) — never any user content. Results are cached to respect rate limits and
+// to keep the tool fully local under normal operation.
+
+const VERSION_TTL_OK = 6 * 60 * 60 * 1000;   // 6h when every source answered
+const VERSION_TTL_RETRY = 15 * 60 * 1000;    // 15m backoff when a source failed (offline)
+let latestVersionCache = { ts: 0, complete: false, data: null };
+
+// Betterleaks ships as a GitHub release binary; Presidio/Deduce install from PyPI,
+// so each engine is compared against the registry it is actually installed from.
+const UPSTREAM_SOURCES = [
+  { key: "betterleaks", url: "https://api.github.com/repos/betterleaks/betterleaks/releases/latest", pick: (d) => (d.tag_name || "").replace(/^v/, "") },
+  { key: "presidio", url: "https://pypi.org/pypi/presidio-analyzer/json", pick: (d) => d.info && d.info.version },
+  { key: "deduce", url: "https://pypi.org/pypi/deduce/json", pick: (d) => d.info && d.info.version },
+];
+
+function fetchJsonHttps(url) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, {
+      headers: { "User-Agent": "secret-sanitizer", "Accept": "application/json" },
+      timeout: 8000
+    }, (res) => {
+      if (res.statusCode < 200 || res.statusCode >= 300) { res.resume(); return reject(new Error(`HTTP ${res.statusCode}`)); }
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString())); } catch (e) { reject(e); } });
+    });
+    req.on("error", reject);
+    req.on("timeout", () => { req.destroy(); reject(new Error("timeout")); });
+  });
+}
+
+async function getLatestVersions() {
+  const now = Date.now();
+  const ttl = latestVersionCache.complete ? VERSION_TTL_OK : VERSION_TTL_RETRY;
+  if (latestVersionCache.data && now - latestVersionCache.ts < ttl) return latestVersionCache.data;
+  const data = {};
+  await Promise.all(UPSTREAM_SOURCES.map(async (u) => {
+    try { data[u.key] = u.pick(await fetchJsonHttps(u.url)) || null; }
+    catch { data[u.key] = null; }
+  }));
+  const complete = UPSTREAM_SOURCES.every((u) => data[u.key]);
+  latestVersionCache = { ts: now, complete, data };
+  return data;
+}
+
+function getBetterleaksVersion() {
+  return new Promise((resolve) => {
+    execFile("/usr/local/bin/betterleaks", ["version"], { timeout: 5000 }, (err, stdout) => {
+      if (err) return resolve(null);
+      const m = String(stdout || "").match(/\d+\.\d+\.\d+/);
+      resolve(m ? m[0] : null);
+    });
+  });
+}
+
+function getPiiHealth() {
+  return new Promise((resolve) => {
+    const req = http.get(`${PII_SERVICE_URL}/health`, { timeout: 5000 }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString())); } catch { resolve(null); } });
+    });
+    req.on("error", () => resolve(null));
+    req.on("timeout", () => { req.destroy(); resolve(null); });
+  });
+}
+
+function parseSemver(v) {
+  const m = v && String(v).match(/(\d+)\.(\d+)\.(\d+)/);
+  return m ? [+m[1], +m[2], +m[3]] : null;
+}
+
+function isOutdated(installed, latest) {
+  const a = parseSemver(installed), b = parseSemver(latest);
+  if (!a || !b) return false;
+  for (let i = 0; i < 3; i++) { if (b[i] > a[i]) return true; if (b[i] < a[i]) return false; }
+  return false;
+}
+
 // === Endpoints ===
+
+app.get("/api/versions", async (req, res) => {
+  const [betterleaksInstalled, pii, latest] = await Promise.all([
+    getBetterleaksVersion(),
+    getPiiHealth(),
+    getLatestVersions()
+  ]);
+  const defs = [
+    { key: "betterleaks", name: "Betterleaks", layer: "Layer 1 · Quick", source: "GitHub", url: "https://github.com/betterleaks/betterleaks/releases", installed: betterleaksInstalled },
+    { key: "presidio", name: "Presidio", layer: "Layer 2 · Standard", source: "PyPI", url: "https://pypi.org/project/presidio-analyzer/", installed: (pii && pii.presidio) || null },
+    { key: "deduce", name: "Deduce", layer: "Layer 3 · Deep", source: "PyPI", url: "https://pypi.org/project/deduce/", installed: (pii && pii.deduce) || null },
+  ];
+  const tools = defs.map((t) => ({
+    key: t.key, name: t.name, layer: t.layer, source: t.source, url: t.url,
+    installed: t.installed, latest: latest[t.key] || null,
+    updateAvailable: isOutdated(t.installed, latest[t.key])
+  }));
+  res.json({ tools, anyUpdate: tools.some((t) => t.updateAvailable), checkedAt: new Date().toISOString() });
+});
 
 app.post("/api/sanitize", async (req, res) => {
   const startTime = Date.now();
@@ -397,7 +501,7 @@ app.use((err, req, res, next) => {
 });
 
 app.get("/health", (req, res) => {
-  execFile("/usr/local/bin/gitleaks", ["version"], (err, stdout) => {
+  execFile("/usr/local/bin/betterleaks", ["version"], (err, stdout) => {
     execFile("pdftotext", ["-v"], (err2, stdout2, stderr2) => {
       const pdfV = stderr2 ? stderr2.split("\n")[0].replace("pdftotext version ", "").trim() : "not installed";
       http.get(`${PII_SERVICE_URL}/health`, (piiRes) => {
@@ -407,8 +511,8 @@ app.get("/health", (req, res) => {
           let pii; try { pii = JSON.parse(Buffer.concat(chunks).toString()); } catch { pii = { status: "error" }; }
           res.json({
             status: "ok",
-            version: "1.1.0",
-            gitleaks: stdout?.trim() || "unknown",
+            version: "1.2.0",
+            betterleaks: stdout?.trim() || "unknown",
             pdftotext: pdfV,
             mammoth: "included",
             pii_service: pii,
@@ -423,8 +527,8 @@ app.get("/health", (req, res) => {
       }).on("error", () => {
         res.json({
           status: "ok",
-          version: "1.1.0",
-          gitleaks: stdout?.trim() || "unknown",
+          version: "1.2.0",
+          betterleaks: stdout?.trim() || "unknown",
           pdftotext: pdfV,
           mammoth: "included",
           pii_service: { status: "unavailable" },
@@ -440,4 +544,4 @@ app.get("/health", (req, res) => {
   });
 });
 
-app.listen(PORT, "0.0.0.0", () => console.log(`Secret Sanitizer v1.1.0 running on port ${PORT}`));
+app.listen(PORT, "0.0.0.0", () => console.log(`Secret Sanitizer v1.2.0 running on port ${PORT}`));

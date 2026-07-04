@@ -1,9 +1,27 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.0] — 2026-07-04: Betterleaks migration + engine version dashboard
 
 ### Changed
-- Replace Gitleaks with Betterleaks
+- **Replaced Gitleaks with Betterleaks** as the Layer 1 secret scanner. Betterleaks is the spiritual successor to Gitleaks, built by the original Gitleaks author (Zach Rice) and sponsored by Aikido. Drop-in replacement: existing `.gitleaks.toml` config works unchanged (filename retained for backwards compatibility — Betterleaks reads it natively per its config-precedence rules).
+- `server.js`: `scanWithGitleaks` → `scanWithBetterleaks`. CLI invocation switched from `gitleaks detect --source <file> --no-git` to `betterleaks dir <file>`. Subcommand changes; `--config`, `--report-format json`, `--report-path`, `--exit-code` flags carry over identically. JSON output schema (`RuleID`, `Secret`, `Description`) unchanged — verified against fixture.
+- Pipeline `source` label, prio map, redaction-tag dispatch, `/health` endpoint, and `layers.*` key all renamed `gitleaks` → `betterleaks`.
+- `install-lxc.sh`: `GITLEAKS_VERSION="8.22.1"` → `BETTERLEAKS_VERSION="1.6.1"` (latest at time of writing). Tarball download URL switched to `github.com/betterleaks/betterleaks/releases/download/v<V>/betterleaks_<V>_linux_x64.tar.gz` (same tar layout: binary in root). Presidio/Deduce remain unpinned in the pip install, so they already track the latest release at install time.
+- `package.json` / health-endpoint version → `1.2.0`.
+- `pii_service.py` `/health` now reports the **real installed** `presidio` and `deduce` versions via `importlib.metadata` (was a hardcoded `"deduce": "3.x"`), so the version dashboard can compare them.
+- Frontend `public/index.html`: leftover `gitleaks` references cleaned up (layer-badge/finding-src CSS classes, `layerNames` map, depth-selector tooltip, placeholder) → `betterleaks`, completing the migration in the UI.
+
+### Added
+- **Engine version dashboard** — a "⚙️ Versions" button in the header opens a modal that shows each scan engine's **installed** version next to the **latest upstream** release, with a ⚠️ trigger (dot on the button + per-row badge) when an update is available. New `GET /api/versions` endpoint aggregates installed versions (Betterleaks via `betterleaks version`, Presidio/Deduce via the PII service `/health`) and latest versions (Betterleaks from GitHub releases, Presidio/Deduce from PyPI — each engine compared against the registry it is actually installed from). Latest-version lookups are cached server-side (6h on success, 15m backoff when offline) and fail gracefully, so scanning stays fully local and unaffected. Only public release metadata is fetched — no user content ever leaves the server (documented in the Privacy modal).
+- `--validation=false` flag on every Betterleaks invocation as defense-in-depth. Betterleaks' live-validation feature (`--validation`) fires HTTP requests to provider APIs to check whether detected secrets are still active — unacceptable for a sanitizer whose entire purpose is to keep secrets on the LXC. Validation is **off by default** (verified against the Betterleaks v1.3.1 binary and `docs/config.md`: "By default, validation is disabled"), so this flag is a deliberate no-op that guarantees the behaviour survives any future change to that default. Confirmed the binary accepts `--validation=false` without error, so Layer 1 scanning is unaffected.
+- `--no-banner` flag for cleaner journald logs.
+
+### Why
+- Gitleaks repo control was transferred away from its original author; Betterleaks is the actively-maintained continuation. Faster (parallelised git scanning, BPE token-efficiency vs entropy-only), pure-Go (no CGO/Hyperscan), and built with AI-agent workflows in mind. Recall on the CredData benchmark: 98.6% (Betterleaks) vs 70.4% (Gitleaks entropy-based).
+
+### Migration notes
+- `.gitleaks.toml` filename retained — no config-rename required, no churn for users. Betterleaks config-precedence rule 4 picks it up automatically.
+- Custom rules (8 rules in the existing config) verified against Betterleaks: all 4 sampled in the fixture (basic-auth, plaintext-credential, unquoted-credential, high-entropy-json) fire correctly with identical match offsets.
 
 ## [1.1.0] — 2026-02-18: Security Hardening, Cross-Reference & Privacy Audit
 

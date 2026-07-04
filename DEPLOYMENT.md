@@ -26,7 +26,7 @@ pct create <VMID> local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst \
   --start 1
 ```
 
-> **Resource requirements:** 1GB RAM + 1GB swap minimum (spaCy + Deduce need ~1.7GB at peak). 8GB disk for Python packages + spaCy model. Scale down to 256MB RAM / 4GB disk if only using Gitleaks (Quick mode).
+> **Resource requirements:** 1GB RAM + 1GB swap minimum (spaCy + Deduce need ~1.7GB at peak). 8GB disk for Python packages + spaCy model. Scale down to 256MB RAM / 4GB disk if only using Betterleaks (Quick mode).
 
 ## 2. Install Node.js 20
 
@@ -35,16 +35,18 @@ pct exec <VMID> -- bash -c "apt update && apt install -y curl ca-certificates &&
   curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && apt install -y nodejs"
 ```
 
-## 3. Install Gitleaks
+## 3. Install Betterleaks
 
 ```bash
 pct exec <VMID> -- bash -c "
-  curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.22.1/gitleaks_8.22.1_linux_x64.tar.gz \
-    | tar xz -C /usr/local/bin gitleaks && \
-  chmod +x /usr/local/bin/gitleaks && \
-  gitleaks version
+  curl -sSL https://github.com/betterleaks/betterleaks/releases/download/v1.6.1/betterleaks_1.6.1_linux_x64.tar.gz \
+    | tar xz -C /usr/local/bin betterleaks && \
+  chmod +x /usr/local/bin/betterleaks && \
+  betterleaks version
 "
 ```
+
+> Betterleaks is the actively-maintained successor to Gitleaks (same author, MIT-licensed). The existing `.gitleaks.toml` config is read natively — no rename required.
 
 ## 4. Install PDF extraction tools
 
@@ -311,9 +313,9 @@ pct exec <VMID> -- journalctl -u pii-service --no-pager -n 20
 pct exec <VMID> -- systemctl restart pii-service
 ```
 
-### Gitleaks false positives
+### Betterleaks false positives
 
-**Fix:** Edit `/opt/secret-sanitizer/.gitleaks.toml` to add patterns to the relevant rule's allowlist or the global allowlist:
+**Fix:** Edit `/opt/secret-sanitizer/.gitleaks.toml` (filename retained for backwards-compat; Betterleaks reads it natively) to add patterns to the relevant rule's allowlist or the global allowlist:
 ```toml
 [allowlist]
 regexes = [

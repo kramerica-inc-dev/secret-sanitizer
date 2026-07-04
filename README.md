@@ -8,11 +8,11 @@ Paste text or upload files → the sanitizer scans for secrets and PII → outpu
 
 ### Features
 
-- Three-layer scan pipeline: Gitleaks (credentials) → Presidio (structured PII) → Deduce (Dutch NLP)
+- Three-layer scan pipeline: Betterleaks (credentials) → Presidio (structured PII) → Deduce (Dutch NLP)
 - Cross-reference feedbackloop in Deep mode: propagates detected values across text and extracts person names from email addresses
 - Scan depth selector: Quick ⚡ / Standard 🔍 / Deep 🔬
 - File upload with drag & drop — supports text files, PDF, and Word (.docx) with automatic text extraction
-- Custom Gitleaks config with 8 rules extending defaults, optimized for n8n workflow patterns
+- Custom Betterleaks config (`.gitleaks.toml`, read natively) with 8 rules extending defaults, optimized for n8n workflow patterns
 - Custom Presidio recognizers for BSN (elfproef), KvK-nummer, and Dutch phone numbers
 - Security hardening: memory wipe after processing, console PII filtering, metadata-only audit logging
 - Privacy-by-design: no persistent storage, no content logging, temp file auto-cleanup, core dumps disabled
@@ -24,7 +24,7 @@ Secret Sanitizer uses a three-layer scan pipeline with cross-reference feedbackl
 
 | Mode | Engines | Detects |
 |---|---|---|
-| ⚡ **Quick** | Gitleaks | API keys, tokens, passwords, Basic Auth, SSH keys, credentials in code |
+| ⚡ **Quick** | Betterleaks | API keys, tokens, passwords, Basic Auth, SSH keys, credentials in code |
 | 🔍 **Standard** | + Presidio | IBAN, BSN, credit cards, email, phone numbers, IP addresses, URLs |
 | 🔬 **Deep** | + Deduce + cross-reference | Dutch person names, organizations, locations, dates, ages. Cross-reference propagates detected values and extracts names from email addresses. |
 
@@ -51,7 +51,7 @@ Internet → DNS (secret.yourdomain.com)
     → Authelia (2FA authentication)
       → LXC container
           ├── Node.js 20 + Express (port 3100)
-          │   ├── Gitleaks 8.22.1 (Go binary, CLI)
+          │   ├── Betterleaks 1.6.1 (Go binary, CLI — drop-in Gitleaks successor)
           │   ├── Text extraction (pdftotext + mammoth)
           │   └── Pipeline orchestrator
           └── Python 3.11 + Flask (port 5002)
@@ -73,7 +73,7 @@ Input (text or file)
   │
   ▼
 ┌─────────────────────────────────┐
-│  Layer 1: Gitleaks (always)     │  → Credentials, tokens, secrets
+│  Layer 1: Betterleaks (always)  │  → Credentials, tokens, secrets
 │  Layer 2: Presidio (standard+)  │  → IBAN, BSN, email, phone, IP
 │  Layer 3: Deduce (deep only)    │  → Dutch names, orgs, locations
 │  Layer 4: Cross-ref (deep only) │  → Value propagation, email→name
@@ -140,7 +140,7 @@ Response (default — PII stripped from findings):
     {"source": "presidio", "rule": "IBAN_CODE", "score": 1.0}
   ],
   "count": 2,
-  "layers": {"gitleaks": 0, "presidio": 2, "deduce": 1, "crossReference": 0},
+  "layers": {"betterleaks": 0, "presidio": 2, "deduce": 1, "crossReference": 0},
   "depth": "deep"
 }
 ```
@@ -164,8 +164,8 @@ Returns status of all components:
 ```json
 {
   "status": "ok",
-  "version": "1.1.0",
-  "gitleaks": "8.22.1",
+  "version": "1.2.0",
+  "betterleaks": "1.6.1",
   "pdftotext": "22.12.0",
   "mammoth": "included",
   "pii_service": {
@@ -195,12 +195,12 @@ Returns status of all components:
 ├── server.js               # Node.js Express server + pipeline orchestrator
 ├── pii_service.py           # Python Flask microservice (Presidio + Deduce + cross-ref)
 ├── package.json             # Node.js dependencies
-├── .gitleaks.toml           # Custom Gitleaks config (8 rules + defaults)
+├── .gitleaks.toml           # Custom Betterleaks config (8 rules + defaults; filename kept for backwards-compat)
 ├── pii-venv/                # Python virtual environment
 └── public/
     └── index.html           # Web UI (dark theme, scan depth selector)
 
-/usr/local/bin/gitleaks      # Gitleaks 8.22.1 binary
+/usr/local/bin/betterleaks   # Betterleaks 1.6.1 binary
 /usr/bin/pdftotext           # Poppler-utils (PDF extraction)
 ```
 
@@ -215,9 +215,9 @@ Returns status of all components:
 
 ## Detection details
 
-### Gitleaks (Layer 1)
+### Betterleaks (Layer 1)
 
-Custom `.gitleaks.toml` with 8 rules extending the default Gitleaks ruleset, optimized for n8n workflow patterns:
+Custom `.gitleaks.toml` (read natively by Betterleaks) with 8 rules extending the default ruleset, optimized for n8n workflow patterns:
 
 - `Buffer.from()` credentials (Basic Auth in n8n Code nodes)
 - Basic Auth headers with encoded credentials
@@ -263,7 +263,7 @@ Uses already-detected findings to discover additional occurrences:
 
 ### Findings merge
 
-When multiple engines detect the same text span, the merge algorithm deduplicates by position. On overlap, the finding with the higher confidence score wins. On tie: Gitleaks > Presidio > Deduce / cross-reference (source priority).
+When multiple engines detect the same text span, the merge algorithm deduplicates by position. On overlap, the finding with the higher confidence score wins. On tie: Betterleaks > Presidio > Deduce / cross-reference (source priority).
 
 ---
 
@@ -278,7 +278,7 @@ When multiple engines detect the same text span, the merge algorithm deduplicate
 | Node.js | 20.x |
 | Python | 3.11+ |
 
-For Quick mode only (Gitleaks), 256MB RAM and 4GB disk is sufficient.
+For Quick mode only (Betterleaks), 256MB RAM and 4GB disk is sufficient.
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for full installation instructions.
 
@@ -294,7 +294,7 @@ n8n workflow JSON exports contain hardcoded credentials that can't be isolated v
 
 This project builds on the following open-source tools:
 
-- [Gitleaks](https://github.com/gitleaks/gitleaks) — Secret detection in code via regex and entropy analysis
+- [Betterleaks](https://github.com/betterleaks/betterleaks) — Secret detection in code via regex + BPE token-efficiency (drop-in Gitleaks successor by the original author, sponsored by Aikido)
 - [Microsoft Presidio](https://github.com/microsoft/presidio) — PII detection and anonymization framework
 - [Deduce](https://github.com/vmminidept/deduce) — Dutch de-identification by UMC Utrecht
 - [spaCy](https://spacy.io/) — Industrial-strength NLP, used with the `nl_core_news_lg` Dutch model

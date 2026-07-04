@@ -1,7 +1,7 @@
 #!/bin/bash
 # ============================================================================
 # Secret Sanitizer — Proxmox LXC Installer
-# Version: 1.1.0
+# Version: 1.2.0
 # 
 # Run this script on your Proxmox host to create a fully configured LXC
 # container running Secret Sanitizer with all three scan engines.
@@ -15,7 +15,7 @@
 #   --bridge <n>   Network bridge (default: vmbr0)
 #   --storage <n>  Storage for rootfs (default: local-lvm)
 #   --template <path> Debian 12 template path (default: auto-detect)
-#   --quick           Skip PII service (Gitleaks only, 256MB RAM)
+#   --quick           Skip PII service (Betterleaks only, 256MB RAM)
 #   --help            Show this help
 #
 # Requirements:
@@ -34,7 +34,7 @@ STORAGE="local-lvm"
 TEMPLATE=""
 QUICK_MODE=false
 HOSTNAME="secret-sanitizer"
-GITLEAKS_VERSION="8.22.1"
+BETTERLEAKS_VERSION="1.6.1"
 
 # Colors
 RED='\033[0;31m'
@@ -101,11 +101,11 @@ fi
 if $QUICK_MODE; then
   RAM=256
   DISK=4
-  info "Quick mode: Gitleaks only (256MB RAM, 4GB disk)"
+  info "Quick mode: Betterleaks only (256MB RAM, 4GB disk)"
 else
   RAM=2048
   DISK=8
-  info "Full mode: Gitleaks + Presidio + Deduce (2GB RAM, 8GB disk)"
+  info "Full mode: Betterleaks + Presidio + Deduce (2GB RAM, 8GB disk)"
 fi
 
 # === Network config ===
@@ -156,14 +156,14 @@ pct exec "$VMID" -- bash -c "
 "
 log "Node.js $(pct exec "$VMID" -- node --version) installed"
 
-# === Install Gitleaks ===
-info "Installing Gitleaks ${GITLEAKS_VERSION}..."
+# === Install Betterleaks ===
+info "Installing Betterleaks ${BETTERLEAKS_VERSION}..."
 pct exec "$VMID" -- bash -c "
-  curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz \
-    | tar xz -C /usr/local/bin gitleaks && \
-  chmod +x /usr/local/bin/gitleaks
+  curl -sSL https://github.com/betterleaks/betterleaks/releases/download/v${BETTERLEAKS_VERSION}/betterleaks_${BETTERLEAKS_VERSION}_linux_x64.tar.gz \
+    | tar xz -C /usr/local/bin betterleaks && \
+  chmod +x /usr/local/bin/betterleaks
 "
-log "Gitleaks $(pct exec "$VMID" -- /usr/local/bin/gitleaks version 2>&1) installed"
+log "Betterleaks $(pct exec "$VMID" -- /usr/local/bin/betterleaks version 2>&1) installed"
 
 # === Install poppler-utils (PDF extraction) ===
 info "Installing poppler-utils (PDF extraction)..."
@@ -321,7 +321,7 @@ echo "  $HEALTH"
 # === Summary ===
 echo ""
 echo "============================================"
-echo -e "${GREEN}  Secret Sanitizer v1.1.0 installed!${NC}"
+echo -e "${GREEN}  Secret Sanitizer v1.2.0 installed!${NC}"
 echo "============================================"
 echo ""
 echo "  Container VMID:  $VMID"
@@ -329,9 +329,9 @@ echo "  Container IP:    $CONTAINER_IP"
 echo "  Internal URL:    http://$CONTAINER_IP:3100"
 echo "  Health check:    http://$CONTAINER_IP:3100/health"
 if $QUICK_MODE; then
-  echo "  Mode:            Quick (Gitleaks only)"
+  echo "  Mode:            Quick (Betterleaks only)"
 else
-  echo "  Mode:            Full (Gitleaks + Presidio + Deduce)"
+  echo "  Mode:            Full (Betterleaks + Presidio + Deduce)"
 fi
 echo ""
 echo "  Security hardening:"

@@ -38,18 +38,37 @@ regexes = [
   '''(?i)^(?:REPLACE_WITH_YOUR|YOUR_.*_HERE|CHANGE_?ME|example|test|dummy|sample|placeholder|todo|fixme)$''',
 ]
 
-# 4. Plain text credentials — login/password/username followed by a value
-#    Catches: "password driekeerraden", "login mijnusernaam", "user: admin"
+# 4a. Plain text credentials — password-family + REQUIRED :/= delimiter + value
+#     Catches: "wachtwoord: geheim123", "password=hunter2" — NOT prose "wachtwoord kraken"
 [[rules]]
 id = "plaintext-credential"
-description = "Plain text credential (login, password, username followed by value)"
-regex = '''(?i)(?:password|passwd|pwd|wachtwoord|login|username|user|gebruiker|gebruikersnaam)\s*[:\s]\s*([^\s'"={}\[\]<>()]{3,})'''
+description = "Plain text credential (password/wachtwoord + delimiter + value)"
+regex = '''(?i)(?:password|passwd|pwd|wachtwoord)\s*[:=]\s*([^\s'"={}\[\]<>()]{3,})'''
 secretGroup = 1
-keywords = ["password", "passwd", "pwd", "wachtwoord", "login", "username", "user", "gebruiker", "gebruikersnaam"]
+keywords = ["password", "passwd", "pwd", "wachtwoord"]
 tags = ["credential", "plaintext"]
 [rules.allowlist]
 regexes = [
-  '''(?i)^(?:null|true|false|none|undefined|required|optional|string|number|boolean|field|input|prompt|label|placeholder|change|changeme|forgot|reset|new|old|confirm|your|my|the|that|this|with|for|from|into|has|was|are|will|can|not|does|should|must|may|been|have|had|but|then|than|just|only|here|there|where|when|how|what|which|who|why|its|our|their|page|form|screen|dialog|modal|error|failed|success|invalid|valid|correct|incorrect|wrong|right|attempt|denied|granted|accepted|rejected|expired|locked|unlocked|enabled|disabled|active|inactive|pending|loading|manager|handler|service|controller|provider|factory|helper|util|config|setting|option|param|value|type|name|text|data|info|file|path|url|link|check|test|verify|validate|generate|create|update|delete|display|show|hide|open|close|start|stop|enable|disable|allow|deny|accept|reject|beleid|beheer|invoer|veld|verplicht|optioneel|vergeten|nieuw|oud|bevestig|wijzig|herstel|fout|mislukt|gelukt|ongeldig|geldig|verlopen|geblokkeerd|actief|inactief)$''',
+  '''(?i)^(?:null|true|false|none|undefined|required|optional|string|number|boolean|field|input|prompt|label|placeholder|change|changeme|forgot|reset|new|old|confirm|your|my|the|that|this|with|for|from|into|has|was|are|will|can|not|does|should|must|may|been|have|had|but|then|than|just|only|here|there|where|when|how|what|which|who|why|its|our|their|page|form|screen|dialog|modal|error|failed|success|invalid|valid|correct|incorrect|wrong|right|attempt|denied|granted|accepted|rejected|expired|locked|unlocked|enabled|disabled|active|inactive|pending|loading|manager|handler|service|controller|provider|factory|helper|util|config|setting|option|param|value|type|name|text|data|info|file|path|url|link|check|test|verify|validate|generate|create|update|delete|display|show|hide|open|close|start|stop|enable|disable|allow|deny|accept|reject|beleid|beheer|invoer|veld|verplicht|optioneel|vergeten|nieuw|oud|bevestig|wijzig|herstel|fout|mislukt|gelukt|ongeldig|geldig|verlopen|geblokkeerd|actief|inactief|niet|geen|staat|staan|wil|wel|weer|nog|ook|dan|dus|maar|want|omdat|zodat|nodig|moet|moeten|mag|kan|kun|kunt|kunnen|zal|zou|zei|zegt|van|aan|als|dat|die|deze|dit|met|voor|door|over|onder|naar|bij|uit|tot|per|heeft|hebben|waren|wordt|worden|werd|zijn|hier|daar|waar|hoe|wie|waarom|welke|jouw|mijn|onze|hun|haar|iets|niets|alles|veel|meer|minder|goed|groot|klein|eerste|laatste|wants|says|dismissed|configuration|capacity)$''',
+  '''^\$''',
+  '''\$\{''',
+  '''\{\{''',
+  '''process\.env''',
+]
+
+# 4b. Plain text credentials — user/login-family REQUIRES a :/= delimiter
+#     Catches: "user: admin", "login=mijnnaam" — but NOT prose "the user wants"
+[[rules]]
+id = "plaintext-credential-userlogin"
+description = "Plain text credential (login/username/user followed by delimiter + value)"
+regex = '''(?i)(?:login|username|user|gebruiker|gebruikersnaam)\s*[:=]\s*([^\s'"={}\[\]<>()]{3,})'''
+secretGroup = 1
+keywords = ["login", "username", "user", "gebruiker", "gebruikersnaam"]
+tags = ["credential", "plaintext"]
+[rules.allowlist]
+regexes = [
+  '''(?i)^(?:null|true|false|none|undefined|required|optional|string|number|boolean|field|input|prompt|label|placeholder|change|changeme|forgot|reset|new|old|confirm|your|my|the|that|this|with|for|from|into|has|was|are|will|can|not|does|should|must|may|been|have|had|but|then|than|just|only|here|there|where|when|how|what|which|who|why|its|our|their|page|form|screen|dialog|modal|error|failed|success|invalid|valid|correct|incorrect|wrong|right|attempt|denied|granted|accepted|rejected|expired|locked|unlocked|enabled|disabled|active|inactive|pending|loading|manager|handler|service|controller|provider|factory|helper|util|config|setting|option|param|value|type|name|text|data|info|file|path|url|link|check|test|verify|validate|generate|create|update|delete|display|show|hide|open|close|start|stop|enable|disable|allow|deny|accept|reject|beleid|beheer|invoer|veld|verplicht|optioneel|vergeten|nieuw|oud|bevestig|wijzig|herstel|fout|mislukt|gelukt|ongeldig|geldig|verlopen|geblokkeerd|actief|inactief|niet|geen|staat|staan|wil|wel|weer|nog|ook|dan|dus|maar|want|omdat|zodat|nodig|moet|moeten|mag|kan|kun|kunt|kunnen|zal|zou|zei|zegt|van|aan|als|dat|die|deze|dit|met|voor|door|over|onder|naar|bij|uit|tot|per|heeft|hebben|waren|wordt|worden|werd|zijn|hier|daar|waar|hoe|wie|waarom|welke|jouw|mijn|onze|hun|haar|iets|niets|alles|veel|meer|minder|goed|groot|klein|eerste|laatste|wants|says|dismissed|configuration|capacity)$''',
+  '''^\$''',
   '''\$\{''',
   '''\{\{''',
   '''process\.env''',
@@ -125,4 +144,5 @@ regexes = [
   '''(?i)xxx+''',
   '''(?i)<(?:password|token|secret|key)>''',
   '''files\.pythonhosted\.org/packages/''',
+  '''«REDACTED»''',
 ]

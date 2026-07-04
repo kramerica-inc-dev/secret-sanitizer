@@ -9,8 +9,17 @@ from flask_limiter.util import get_remote_address
 from presidio_analyzer import AnalyzerEngine, PatternRecognizer, Pattern, RecognizerResult
 from presidio_analyzer.nlp_engine import NlpEngineProvider
 from deduce import Deduce
+from importlib.metadata import version as pkg_version, PackageNotFoundError
 import re
 import logging
+
+
+def get_pkg_version(name):
+    """Installed version of a pip package, or 'unknown' if not resolvable."""
+    try:
+        return pkg_version(name)
+    except PackageNotFoundError:
+        return "unknown"
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("pii-service")
@@ -343,7 +352,8 @@ def health():
         "engine": "presidio+deduce",
         "language": "nl",
         "model": "nl_core_news_lg",
-        "deduce": "3.x",
+        "presidio": get_pkg_version("presidio-analyzer"),
+        "deduce": get_pkg_version("deduce"),
         "cross_reference": True,
         "custom_recognizers": ["BSN", "KVK_NUMBER", "NL_PHONE_NUMBER"]
     })

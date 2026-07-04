@@ -61,7 +61,7 @@ textarea::placeholder{color:#4b5563}
 .extraction-banner{background:#172554;border:1px solid #1e3a5f;color:#93c5fd;padding:8px 12px;border-radius:6px;font-size:12px;margin-bottom:8px;display:flex;align-items:center;gap:6px}
 .layer-badges{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .layer-badge{font-size:11px;padding:2px 8px;border-radius:8px;font-weight:500}
-.layer-badge.gitleaks{background:#052e16;color:#6ee7b7}
+.layer-badge.betterleaks{background:#052e16;color:#6ee7b7}
 .layer-badge.presidio{background:#172554;color:#93c5fd}
 .layer-badge.deduce{background:#3b0764;color:#d8b4fe}
 .layer-badge.crossReference{background:#4a1d6a;color:#c084fc}
@@ -70,7 +70,7 @@ textarea::placeholder{color:#4b5563}
 .finding-row{font-size:12px;padding:4px 8px;border-bottom:1px solid #1a1a1a;display:flex;align-items:center;gap:6px;color:#9ca3af}
 .finding-row:last-child{border-bottom:none}
 .finding-src{font-size:10px;text-transform:uppercase;font-weight:700;padding:1px 5px;border-radius:4px}
-.finding-src.gitleaks{background:#052e16;color:#6ee7b7}
+.finding-src.betterleaks{background:#052e16;color:#6ee7b7}
 .finding-src.presidio{background:#172554;color:#93c5fd}
 .finding-src.deduce{background:#3b0764;color:#d8b4fe}
 .finding-src.cross-reference{background:#4a1d6a;color:#c084fc}
@@ -113,6 +113,18 @@ textarea::placeholder{color:#4b5563}
 .modal li{margin-bottom:4px}
 .modal-close{float:right;background:none;border:none;color:#6b7280;font-size:18px;cursor:pointer;padding:4px 8px}
 .modal-close:hover{color:#e0e0e0}
+.update-dot{color:#fbbf24}
+.versions-body{margin-top:8px}
+.version-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #222}
+.version-row:last-child{border-bottom:none}
+.v-name{font-size:14px;color:#e0e0e0;font-weight:500;display:flex;flex-direction:column;flex-shrink:0}
+.v-layer{font-size:11px;color:#6b7280;font-weight:400;margin-top:2px}
+.v-versions{font-family:"SF Mono",Monaco,monospace;font-size:12px;color:#6b7280;flex:1;text-align:right}
+.v-versions .v-latest{color:#e0e0e0}
+.v-status{font-size:11px;font-weight:600;padding:3px 8px;border-radius:8px;min-width:92px;text-align:center;flex-shrink:0}
+.v-status.ok{background:#052e16;color:#6ee7b7}
+.v-status.outdated{background:#422006;color:#fbbf24}
+.v-status.unknown{background:#1f2937;color:#9ca3af}
 @media(max-width:768px){main{flex-direction:column}.panel-left{border-right:none;border-bottom:1px solid #222}.history-drawer{width:100%;right:-100%}}
 </style>
 </head>
@@ -121,6 +133,7 @@ textarea::placeholder{color:#4b5563}
 <h1>&#x1f510; Secret Sanitizer<span>Paste &rarr; Detect &rarr; Clean</span></h1>
 <div class="header-actions">
 <button class="btn" id="historyBtn" onclick="toggleHistory()">&#x1f4cb; History</button>
+<button class="btn" id="versionsBtn" onclick="toggleVersions()">&#x2699;&#xFE0F; Versions<span id="versionsAlert" class="update-dot hidden"> &#x26a0;&#xFE0F;</span></button>
 <button class="btn btn-danger" onclick="clearAll()">Clear</button>
 </div>
 </header>
@@ -132,11 +145,11 @@ textarea::placeholder{color:#4b5563}
 <div class="input-tab" onclick="switchTab('file')">&#x1f4c1; Upload file</div>
 </div>
 <div class="scan-depth">
-<div class="depth-btn active" data-depth="quick" onclick="setDepth('quick')" title="Gitleaks only &#8212; credentials, tokens, API keys">&#x26a1; Quick</div>
+<div class="depth-btn active" data-depth="quick" onclick="setDepth('quick')" title="Betterleaks only &#8212; credentials, tokens, API keys">&#x26a1; Quick</div>
 <div class="depth-btn" data-depth="standard" onclick="setDepth('standard')" title="+ Presidio &#8212; IBAN, BSN, email, phone, IP">&#x1f50d; Standard</div>
 <div class="depth-btn" data-depth="deep" onclick="setDepth('deep')" title="+ Deduce + cross-reference &#8212; Dutch names, organizations, locations">&#x1f52c; Deep</div>
 </div>
-<textarea id="input" placeholder="Paste your code, config, logs, or any text here...&#10;&#10;Use the scan depth selector:&#10;  &#x26a1; Quick &#8212; credentials only (Gitleaks)&#10;  &#x1f50d; Standard &#8212; + PII detection (Presidio)&#10;  &#x1f52c; Deep &#8212; + Dutch names &amp; orgs (Deduce) + cross-reference"></textarea>
+<textarea id="input" placeholder="Paste your code, config, logs, or any text here...&#10;&#10;Use the scan depth selector:&#10;  &#x26a1; Quick &#8212; credentials only (Betterleaks)&#10;  &#x1f50d; Standard &#8212; + PII detection (Presidio)&#10;  &#x1f52c; Deep &#8212; + Dutch names &amp; orgs (Deduce) + cross-reference"></textarea>
 <div id="dropZoneContainer" class="hidden" style="flex:1;display:flex;flex-direction:column;gap:12px">
 <div class="drop-zone" id="dropZone">
 <input type="file" id="fileInput" accept=".json,.yaml,.yml,.toml,.env,.sh,.bash,.log,.txt,.md,.xml,.csv,.ini,.cfg,.conf,.properties,.py,.js,.ts,.html,.css,.pdf,.docx">
@@ -189,6 +202,7 @@ Supports text files, .json, .yaml, .toml, .env, .sh, .log, .md, .pdf, .docx and 
 <li><strong>Temp files:</strong> Temporary files are deleted after each scan and automatically cleaned up by the system</li>
 <li><strong>No content logging:</strong> Logs contain only metadata (timing, counts, file type) — never the content of your text or files</li>
 <li><strong>Console filtering:</strong> PII patterns (BSN, IBAN, phone numbers) are automatically filtered from all log output</li>
+<li><strong>Version check:</strong> To flag outdated scan engines, the server periodically fetches only public release metadata from GitHub and PyPI (cached). No text, files, or personal data ever leave the server</li>
 </ul>
 <h3>What is retained</h3>
 <ul>
@@ -203,7 +217,16 @@ Supports text files, .json, .yaml, .toml, .env, .sh, .log, .md, .pdf, .docx and 
 <li>Core dumps disabled</li>
 <li>Security headers via Helmet</li>
 </ul>
-<p style="margin-top:16px;color:#6b7280;font-size:12px">Secret Sanitizer v1.1.0 &bull; No external services &bull; No tracking &bull; No cookies</p>
+<p style="margin-top:16px;color:#6b7280;font-size:12px">Secret Sanitizer v1.2.0 &bull; Scans stay local &bull; No tracking &bull; No cookies</p>
+</div>
+</div>
+<div class="modal-overlay" id="versionsOverlay" onclick="if(event.target===this)toggleVersions()">
+<div class="modal">
+<button class="modal-close" onclick="toggleVersions()">&#x2715;</button>
+<h2>&#x2699;&#xFE0F; Engine Versions</h2>
+<p>Installed scan-engine versions compared with the latest upstream release. Only public release metadata is fetched from GitHub and PyPI &mdash; your text and files are never sent.</p>
+<div id="versionsBody" class="versions-body"><p style="color:#6b7280;font-size:13px">Loading&hellip;</p></div>
+<p id="versionsFooter" style="margin-top:16px;color:#6b7280;font-size:12px"></p>
 </div>
 </div>
 <script>
@@ -316,7 +339,7 @@ function showResult(data,previewText){
   if(data.layers){
     lb.classList.remove("hidden");
     lb.innerHTML="";
-    var layerNames={gitleaks:"Gitleaks",presidio:"Presidio",deduce:"Deduce",crossReference:"Cross-ref"};
+    var layerNames={betterleaks:"Betterleaks",presidio:"Presidio",deduce:"Deduce",crossReference:"Cross-ref"};
     for(var key in data.layers){
       var val=data.layers[key];
       var span=document.createElement("span");
@@ -400,6 +423,47 @@ function togglePrivacy(){
   document.getElementById("privacyOverlay").classList.toggle("open");
 }
 
+function toggleVersions(){
+  var o=document.getElementById("versionsOverlay");
+  o.classList.toggle("open");
+  if(o.classList.contains("open"))loadVersions();
+}
+
+async function loadVersions(){
+  try{
+    var res=await fetch("/api/versions");
+    var data=await res.json();
+    renderVersions(data);
+  }catch(e){
+    var body=document.getElementById("versionsBody");
+    if(body)body.innerHTML='<p style="color:#6b7280;font-size:13px">Version check unavailable (offline).</p>';
+  }
+}
+
+function renderVersions(data){
+  var body=document.getElementById("versionsBody");
+  if(body){
+    body.innerHTML="";
+    (data.tools||[]).forEach(function(t){
+      var up=t.updateAvailable;
+      var inst=t.installed||"unknown";
+      var latest=t.latest||"unknown";
+      var known=t.installed&&t.latest;
+      var statusCls=up?"outdated":(known?"ok":"unknown");
+      var statusTxt=up?"⚠️ update":(known?"✓ up-to-date":"—");
+      var row=document.createElement("div");row.className="version-row";
+      row.innerHTML='<div class="v-name">'+escHtml(t.name)+'<span class="v-layer">'+escHtml((t.layer||"")+" · "+(t.source||""))+'</span></div>'+
+        '<div class="v-versions"><span class="v-inst">'+escHtml(inst)+'</span> → <span class="v-latest">'+escHtml(latest)+'</span></div>'+
+        '<div class="v-status '+statusCls+'">'+statusTxt+'</div>';
+      body.appendChild(row);
+    });
+  }
+  var footer=document.getElementById("versionsFooter");
+  if(footer)footer.textContent=(data.checkedAt?"Checked "+new Date(data.checkedAt).toLocaleString()+" • ":"")+"Betterleaks via GitHub • Presidio & Deduce via PyPI";
+  var alertEl=document.getElementById("versionsAlert");
+  if(alertEl)alertEl.classList.toggle("hidden",!data.anyUpdate);
+}
+
 function renderHistory(){
   var list=document.getElementById("historyList");
   var toggle=document.getElementById("historyToggle");if(toggle)toggle.checked=historyEnabled;
@@ -433,6 +497,7 @@ function showToast(msg){var t=document.getElementById("toast");t.textContent=msg
 document.getElementById("input").addEventListener("input",function(){document.getElementById("charCount").textContent=this.value.length+" chars"});
 document.getElementById("input").addEventListener("keydown",function(e){if((e.ctrlKey||e.metaKey)&&e.key==="Enter")sanitize()});
 updateHistoryButton();
+loadVersions();
 </script>
 </body>
 </html>
