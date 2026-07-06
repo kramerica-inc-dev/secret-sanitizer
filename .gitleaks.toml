@@ -1,6 +1,6 @@
 # Secret Sanitizer — Custom Gitleaks Configuration
 # Extends default Gitleaks rules with patterns for n8n workflows and plain text credentials
-# Last updated: 2026-02-13
+# Last updated: 2026-07-05  (added rules 9–12: Anthropic / modern-OpenAI / AWS-key-id / fine-grained GitHub PAT)
 
 [extend]
 useDefault = true
@@ -121,6 +121,43 @@ regex = '''curl\s+.*(?:-u|--user)\s+['"]?([^'":\s]+:[^'":\s]+)['"]?'''
 secretGroup = 1
 keywords = ["curl"]
 tags = ["credential", "curl"]
+
+# 9. Anthropic API key (sk-ant-…) — bundled gitleaks defaults miss this provider entirely.
+#    Format: sk-ant-<variant>-<~95 chars>. Kept tolerant to survive future variant/length changes.
+[[rules]]
+id = "anthropic-api-key"
+description = "Anthropic API key"
+regex = '''sk-ant-[A-Za-z0-9]+-[A-Za-z0-9_\-]{20,}'''
+keywords = ["sk-ant-"]
+tags = ["credential", "api-key", "anthropic"]
+
+# 10. OpenAI modern keys (sk-proj-/sk-svcacct-/sk-admin-…) — defaults only match the legacy
+#     T3BlbkFJ format, so the current project/service-account keys leaked through.
+[[rules]]
+id = "openai-modern-key"
+description = "OpenAI project/service/admin API key"
+regex = '''sk-(?:proj|svcacct|admin)-[A-Za-z0-9_\-]{20,}'''
+keywords = ["sk-proj-", "sk-svcacct-", "sk-admin-"]
+tags = ["credential", "api-key", "openai"]
+
+# 11. AWS Access Key ID (bare) — the bundled default did NOT redact a real (non-example)
+#     AKIA… id at quick depth. Upstream gitleaks regex, anchored on word boundaries.
+[[rules]]
+id = "aws-access-key-id"
+description = "AWS Access Key ID"
+regex = '''\b(?:A3T[A-Z0-9]|AKIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|ASIA)[A-Z0-9]{16}\b'''
+keywords = ["akia", "agpa", "aida", "aroa", "aipa", "anpa", "anva", "asia", "a3t"]
+tags = ["credential", "aws"]
+
+# 12. GitHub fine-grained PAT (github_pat_…) — the classic ghp_ token is caught by defaults,
+#     but the default fine-grained rule requires an exact 82-char length and missed shorter/
+#     variant tokens. Unique id so it does not collide with (and get overridden by) the default.
+[[rules]]
+id = "github-fine-grained-pat-relaxed"
+description = "GitHub fine-grained personal access token (relaxed length)"
+regex = '''github_pat_[0-9a-zA-Z_]{30,}'''
+keywords = ["github_pat_"]
+tags = ["credential", "github"]
 
 # === GLOBAL ALLOWLIST ===
 # Suppresses false positives from dependency files, caches, and placeholder values
