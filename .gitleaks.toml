@@ -1,6 +1,7 @@
 # Secret Sanitizer — Custom Gitleaks Configuration
 # Extends default Gitleaks rules with patterns for n8n workflows and plain text credentials
-# Last updated: 2026-07-05  (added rules 9–12: Anthropic / modern-OpenAI / AWS-key-id / fine-grained GitHub PAT)
+# Last updated: 2026-07-28  (added rules 13–14: Telegram bot token / Tailscale keys)
+# Previous:     2026-07-05  (added rules 9–12: Anthropic / modern-OpenAI / AWS-key-id / fine-grained GitHub PAT)
 
 [extend]
 useDefault = true
@@ -158,6 +159,28 @@ description = "GitHub fine-grained personal access token (relaxed length)"
 regex = '''github_pat_[0-9a-zA-Z_]{30,}'''
 keywords = ["github_pat_"]
 tags = ["credential", "github"]
+
+# 13. Telegram Bot API token (<bot-id>:AA…) — the bundled defaults miss this provider. The
+#     token is the only credential the Bot API needs, so it grants full control over the bot
+#     (read and send messages) to anyone who reads it. Observed secret part is 35 chars;
+#     the bound is relaxed to 30 so variants are still caught.
+[[rules]]
+id = "telegram-bot-token"
+description = "Telegram Bot API token"
+regex = '''\b[0-9]{8,10}:AA[A-Za-z0-9_\-]{30,}\b'''
+keywords = [":aa"]
+tags = ["credential", "api-key", "telegram"]
+
+# 14. Tailscale keys (tskey-auth-/tskey-client-/tskey-api-…) — an auth key enrolls arbitrary
+#     nodes into the tailnet and a client key mints those, so both are as sensitive as a VPN
+#     credential. Keys may carry a ?ephemeral=/&preauthorized= query suffix in documentation;
+#     the regex stops at the key itself so the suffix is not swallowed into the match.
+[[rules]]
+id = "tailscale-key"
+description = "Tailscale auth, client, or API key"
+regex = '''tskey-(?:auth|client|api|scim|webhook)-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)?'''
+keywords = ["tskey-"]
+tags = ["credential", "api-key", "tailscale"]
 
 # === GLOBAL ALLOWLIST ===
 # Suppresses false positives from dependency files, caches, and placeholder values
