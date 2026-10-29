@@ -9,9 +9,11 @@ const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const multer = require("multer");
 const mammoth = require("mammoth");
+const devices = require("./devices");
 
 const app = express();
-const PORT = 3100;
+const PORT = /^\d+$/.test(process.env.PORT || "") ? Number(process.env.PORT) : 3100;
+const HOST = process.env.HOST || "0.0.0.0";
 const PII_SERVICE_URL = "http://127.0.0.1:5002";
 
 // === Console output sanitization ===
@@ -71,9 +73,31 @@ const upload = multer({
   }
 });
 
-app.use(helmet({ contentSecurityPolicy: false }));
+// === Device pairing (only for requests arriving via the trusted reverse proxy) ===
+// SANITIZER_TRUSTED_PROXIES: comma-separated proxy addresses. Requests from these must carry a
+// paired-device cookie; Remote-User / X-Forwarded-For are only believed from them. Direct calls
+// from any other address (e.g. an internal ingest pipeline) are not gated. Empty = no gating.
+const TRUSTED_PROXIES = process.env.SANITIZER_TRUSTED_PROXIES || "";
+const trustedSet = new Set(devices.parseList(TRUSTED_PROXIES));
+// req.ip = real client address, but only when the hop is a trusted proxy.
+app.set("trust proxy", (addr) => trustedSet.has(devices.normalizeIp(addr)));
+
+app.use(helmet({
+  contentSecurityPolicy: false,
+  // Not no-referrer: then browsers send `Origin: null` on a form POST (/koppel).
+  referrerPolicy: { policy: "same-origin" }
+}));
+app.get("/health", healthHandler);
+devices.install(app, {
+  trustedProxies: TRUSTED_PROXIES,
+  dbFile: process.env.SANITIZER_DEVICES_DB || path.join(__dirname, "data", "devices.sqlite"),
+  cookieSecure: process.env.SANITIZER_COOKIE_SECURE !== "0",
+  allowedOrigins: process.env.SANITIZER_ALLOWED_ORIGINS || "",
+  log: (event, meta) => auditLog(event, meta)
+});
+if (!trustedSet.size) console.warn("SANITIZER_TRUSTED_PROXIES not set: device pairing inactive, no request is gated");
 app.use(express.json({ limit: "50mb" }));
-app.use(express.static("public"));
+app.use(express.static(path.join(__dirname, "public")));
 const limiter = rateLimit({ windowMs: 60000, max: 30, message: { error: "Too many requests" } });
 app.use("/api/", limiter);
 
@@ -500,7 +524,7 @@ app.use((err, req, res, next) => {
   next(err);
 });
 
-app.get("/health", (req, res) => {
+function healthHandler(req, res) {
   execFile("/usr/local/bin/betterleaks", ["version"], (err, stdout) => {
     execFile("pdftotext", ["-v"], (err2, stdout2, stderr2) => {
       const pdfV = stderr2 ? stderr2.split("\n")[0].replace("pdftotext version ", "").trim() : "not installed";
@@ -542,6 +566,6 @@ app.get("/health", (req, res) => {
       });
     });
   });
-});
+}
 
-app.listen(PORT, "0.0.0.0", () => console.log(`Secret Sanitizer v1.2.0 running on port ${PORT}`));
+const server = app.listen(PORT, HOST, () => console.log(`Secret Sanitizer v1.2.0 running on ${HOST} port ${server.address().port}`));

@@ -14,3 +14,6 @@ __pycache__/
 chats/
 docs/
 memory/
+
+# Paired-device database (runtime state)
+data/

@@ -101,11 +101,13 @@ Copy the application files to the container. From your local machine, transfer t
 
 ```bash
 # From your local machine → Proxmox host
-scp server.js package.json pii_service.py .gitleaks.toml root@<PROXMOX_IP>:/tmp/
+scp server.js devices.js devices-cli.js package.json pii_service.py .gitleaks.toml root@<PROXMOX_IP>:/tmp/
 scp public/index.html root@<PROXMOX_IP>:/tmp/index.html
 
 # From Proxmox host → container
 pct push <VMID> /tmp/server.js /opt/secret-sanitizer/server.js
+pct push <VMID> /tmp/devices.js /opt/secret-sanitizer/devices.js
+pct push <VMID> /tmp/devices-cli.js /opt/secret-sanitizer/devices-cli.js
 pct push <VMID> /tmp/pii_service.py /opt/secret-sanitizer/pii_service.py
 pct push <VMID> /tmp/index.html /opt/secret-sanitizer/public/index.html
 pct push <VMID> /tmp/.gitleaks.toml /opt/secret-sanitizer/.gitleaks.toml
@@ -178,6 +180,10 @@ Restart=on-failure
 RestartSec=5
 Environment=NODE_ENV=production
 Environment=PORT=3100
+# Device pairing (see section 11). Empty = pairing inactive, nothing gated.
+Environment=SANITIZER_TRUSTED_PROXIES=<PROXY_IP>
+Environment=SANITIZER_DEVICES_DB=/opt/secret-sanitizer/data/devices.sqlite
+Environment=SANITIZER_ALLOWED_ORIGINS=https://secret.yourdomain.com
 
 [Install]
 WantedBy=multi-user.target
@@ -249,6 +255,57 @@ Example for NPMplus/Nginx Proxy Manager:
 - Forward hostname/IP: `<CONTAINER_IP>`
 - Forward port: `3100`
 - SSL: Force, HTTP/2 support
+
+## 11. Device pairing (optional)
+
+Instead of keeping the whole host behind the auth gateway, the gateway protects only
+`/koppel`. A browser logs in there once and receives a long-lived device cookie; after that
+the app checks the cookie itself and the rest of the host can bypass the gateway.
+
+**Scope.** The check applies only to requests whose TCP source is listed in
+`SANITIZER_TRUSTED_PROXIES`. Direct calls on the internal address (for example an ingest
+pipeline calling `http://<CONTAINER_IP>:3100/api/sanitize`) are not gated and behave exactly
+as before. Do not list the address of such a machine client, or of a forwarder it uses, as a
+trusted proxy.
+
+| variable | default | meaning |
+|---|---|---|
+| `SANITIZER_TRUSTED_PROXIES` | empty | comma-separated reverse-proxy addresses. Only from these are `Remote-User` and `X-Forwarded-For` believed, and only their requests need a device cookie. Empty: pairing inactive. |
+| `SANITIZER_DEVICES_DB` | `./data/devices.sqlite` | SQLite file with paired devices (SHA-256 of the token, name, user agent, user, timestamps). No scan content. |
+| `SANITIZER_ALLOWED_ORIGINS` | empty | extra origins allowed on write requests, for a proxy location that does not pass the original `Host`. |
+| `SANITIZER_COOKIE_SECURE` | `1` | `0` drops the `Secure` attribute (local testing over plain HTTP only). |
+| `PORT`, `HOST` | `3100`, `0.0.0.0` | listen address. |
+
+**Behaviour via the proxy.** Cookie `ss_device`: HttpOnly, Secure, SameSite=Lax, 400 days,
+re-issued after a day of use, expires after 180 days unused. Without a valid cookie `/api/*`
+returns 401 and pages redirect (303) to `/niet-gekoppeld`. Always public: `/health`,
+`/koppel`, `/niet-gekoppeld`. A write request with a foreign `Origin` returns 403 (on every
+address). `/koppel` accepts `Remote-User` only from a trusted proxy; the proxy must set that
+header itself (overwriting anything the client sent).
+
+**Gateway rules (Authelia example).** Above any wildcard rule, `/koppel` first:
+
+```yaml
+    - domain: 'secret.yourdomain.com'
+      resources:
+        - '^/koppel([/?].*)?$'
+      policy: two_factor
+    - domain: 'secret.yourdomain.com'
+      policy: bypass
+```
+
+If the proxy host has separate locations with their own `auth_request` (for example
+`location /api/`), they all follow the same rules; only the location that serves `/koppel`
+needs to forward `Remote-User`. Switch the bypass on only after your devices are paired.
+
+**Managing devices** (as the service user):
+
+```bash
+cd /opt/secret-sanitizer
+SANITIZER_DEVICES_DB=/opt/secret-sanitizer/data/devices.sqlite node devices-cli.js list
+SANITIZER_DEVICES_DB=/opt/secret-sanitizer/data/devices.sqlite node devices-cli.js revoke <id>
+SANITIZER_DEVICES_DB=/opt/secret-sanitizer/data/devices.sqlite node devices-cli.js expire
+```
 
 ---
 

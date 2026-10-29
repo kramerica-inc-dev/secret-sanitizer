@@ -104,16 +104,17 @@ Secret Sanitizer is designed with **data minimization** as its core principle. Y
 
 - **Scan history:** Disabled by default. When enabled, stores only metadata and sanitized output in your browser (localStorage) — never original input text. Expires automatically after 24 hours.
 - **Audit logs:** Metadata only — timestamp, scan depth, findings count, file type and size. Automatically deleted after 48 hours.
+- **Paired devices (optional):** When device pairing is enabled, a small SQLite file holds per device the SHA-256 of its token, a name, the user agent, the login user and timestamps. No scan content. See DEPLOYMENT.md, section 11.
 
 ### Security
 
 - HTTPS encryption (SSL/TLS)
-- Two-factor authentication (Authelia 2FA)
+- Two-factor authentication (Authelia 2FA), optionally once per device: the gateway guards only `/koppel`, after which the app requires its own device cookie for traffic via the trusted proxy (DEPLOYMENT.md, section 11)
 - Rate limiting on all API endpoints
 - Core dumps disabled
 - Security headers via Helmet
 
-> Secret Sanitizer • No external services • No tracking • No cookies
+> Secret Sanitizer • No external services • No tracking • One functional cookie when device pairing is enabled
 
 ---
 
@@ -193,6 +194,9 @@ Returns status of all components:
 ```
 /opt/secret-sanitizer/
 ├── server.js               # Node.js Express server + pipeline orchestrator
+├── devices.js              # Device pairing (cookie check for traffic via the trusted proxy)
+├── devices-cli.js          # List / revoke / expire paired devices
+├── data/devices.sqlite     # Paired devices (only with pairing enabled)
 ├── pii_service.py           # Python Flask microservice (Presidio + Deduce + cross-ref)
 ├── package.json             # Node.js dependencies
 ├── .gitleaks.toml           # Custom Betterleaks config (8 rules + defaults; filename kept for backwards-compat)

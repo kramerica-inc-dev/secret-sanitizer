@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Device pairing** (`devices.js`, `devices-cli.js`). The auth gateway guards only `/koppel`; there the app trusts `Remote-User` from a configured proxy and sets a long-lived device cookie (`ss_device`: HttpOnly, Secure, SameSite=Lax, 400 days, sliding, expires after 180 days unused). Only the SHA-256 of the token is stored, in its own SQLite file (`SANITIZER_DEVICES_DB`). Requests arriving via `SANITIZER_TRUSTED_PROXIES` without a valid cookie get 401 on `/api/*` and a 303 to `/niet-gekoppeld` for pages; `/health` stays public. Direct calls on the internal address are not gated, so machine clients keep working unchanged. Revoke via `node devices-cli.js revoke <id>`.
+- Write requests with a foreign `Origin` are refused with 403 (`SANITIZER_ALLOWED_ORIGINS` for extra origins).
+- `npm test` (Node test runner) covering pairing, cookie attributes, sliding refresh, expiry, revoke, Origin checks and the direct ingest path.
+
+### Changed
+- `PORT` and `HOST` are read from the environment (defaults 3100 and 0.0.0.0).
+- `Referrer-Policy: same-origin` instead of Helmet's `no-referrer`, so a form POST to `/koppel` carries a real `Origin`.
+- Web UI redirects to `/niet-gekoppeld` when the API answers 401.
+- New dependency: `better-sqlite3`.
+
 ## [1.2.0] — 2026-07-04: Betterleaks migration + engine version dashboard
 
 ### Changed

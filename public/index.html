@@ -297,7 +297,7 @@ async function sanitize(){
       var formData=new FormData();
       formData.append("file",selectedFile);
       formData.append("depth",scanDepth);
-      var res=await fetch("/api/sanitize-file",{method:"POST",body:formData});
+      var res=await apiFetch("/api/sanitize-file",{method:"POST",body:formData});
       var data=await res.json();
       if(!res.ok)throw new Error(data.error||"Server error");
       showResult(data,selectedFile.name+" ("+formatSize(selectedFile.size)+")");
@@ -309,7 +309,7 @@ async function sanitize(){
   if(!input){showToast("Nothing to sanitize");return}
   status.innerHTML='<span class="spinner"></span>'+depthLabel;
   try{
-    var res=await fetch("/api/sanitize",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:input,depth:scanDepth})});
+    var res=await apiFetch("/api/sanitize",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:input,depth:scanDepth})});
     var data=await res.json();
     if(!res.ok)throw new Error(data.error||"Server error");
     showResult(data,input.substring(0,80));
@@ -429,9 +429,16 @@ function toggleVersions(){
   if(o.classList.contains("open"))loadVersions();
 }
 
+// Behind the reverse proxy the API answers 401 when this device is not (or no longer) paired.
+async function apiFetch(url,opts){
+  var res=await fetch(url,opts);
+  if(res.status===401){location.href="/niet-gekoppeld";throw new Error("Device not paired")}
+  return res;
+}
+
 async function loadVersions(){
   try{
-    var res=await fetch("/api/versions");
+    var res=await apiFetch("/api/versions");
     var data=await res.json();
     renderVersions(data);
   }catch(e){
